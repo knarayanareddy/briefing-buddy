@@ -26,27 +26,56 @@ serve(async (req: Request) => {
     });
   }
 
-  const userId = auth.user_id!;
+  if (!auth.user_id) {
+    return new Response(JSON.stringify({ error: "unauthorized" }), {
+      status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  const userId = auth.user_id;
   const supabase = createClient(config.SUPABASE_URL!, config.SUPABASE_SERVICE_ROLE_KEY!);
+
+  const MAX_EVIDENCE_IDS = 50;
+  const MAX_QUESTION_CHARS = 2000;
 
   try {
     const { evidence_source_ids, question, run_type, script_id, segment_id } = await req.json();
 
-    if (!evidence_source_ids || !Array.isArray(evidence_source_ids) || evidence_source_ids.length === 0) {
-      return new Response(JSON.stringify({ error: "evidence_source_ids required" }), {
+    if (
+      !Array.isArray(evidence_source_ids) ||
+      evidence_source_ids.length === 0 ||
+      evidence_source_ids.length > MAX_EVIDENCE_IDS ||
+      evidence_source_ids.some((id: unknown) => typeof id !== "string" || id.length === 0 || id.length > 200)
+    ) {
+      return new Response(JSON.stringify({ error: "evidence_source_ids must be 1-50 non-empty string ids" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (question !== undefined && question !== null && (typeof question !== "string" || question.length > MAX_QUESTION_CHARS)) {
+      return new Response(JSON.stringify({ error: `question must be a string of at most ${MAX_QUESTION_CHARS} characters` }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (script_id !== undefined && script_id !== null && (typeof script_id !== "string" || script_id.length > 64)) {
+      return new Response(JSON.stringify({ error: "invalid script_id" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (segment_id !== undefined && segment_id !== null && !(typeof segment_id === "number" || (typeof segment_id === "string" && segment_id.length <= 64))) {
+      return new Response(JSON.stringify({ error: "invalid segment_id" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     const type = run_type === "verify" ? "verify" : "deep_dive";
 
-    // Validate script_id exists before inserting (FK constraint)
+    // Validate script_id exists AND belongs to the caller before inserting (FK constraint)
     let validScriptId: string | null = null;
     if (script_id) {
       const { data: scriptRow } = await supabase
         .from("briefing_scripts")
         .select("id")
         .eq("id", script_id)
+        .eq("user_id", userId)
         .maybeSingle();
       if (scriptRow) validScriptId = scriptRow.id;
     }

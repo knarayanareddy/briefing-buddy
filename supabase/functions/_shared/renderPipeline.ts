@@ -105,14 +105,16 @@ export async function processNextSegments(
   supabase: SupabaseClient,
   jobId: string,
   config: Config,
-  maxSegments: number = 1
+  maxSegments: number = 1,
+  ownerId?: string
 ): Promise<RenderProgress> {
   // 1. Fetch job metadata
-  const { data: job, error: jobErr } = await supabase
+  let jobQuery = supabase
     .from("render_jobs")
     .select("*, briefing_scripts(script_json)")
-    .eq("id", jobId)
-    .single();
+    .eq("id", jobId);
+  if (ownerId) jobQuery = jobQuery.eq("user_id", ownerId);
+  const { data: job, error: jobErr } = await jobQuery.single();
 
   if (jobErr || !job) throw new Error("Job not found");
   const script = job.briefing_scripts.script_json;
@@ -235,17 +237,16 @@ export async function processNextSegments(
   };
 
   const isDone = stats.queued === 0 && stats.rendering === 0;
+  const statusUpdate = (status: string) => {
+    let q = supabase.from("render_jobs").update({ status }).eq("id", jobId);
+    if (ownerId) q = q.eq("user_id", ownerId);
+    return q;
+  };
   if (isDone) {
     const finalStatus = stats.complete > 0 ? "complete" : "failed";
-    await supabase
-      .from("render_jobs")
-      .update({ status: finalStatus })
-      .eq("id", jobId);
+    await statusUpdate(finalStatus);
   } else {
-    await supabase
-      .from("render_jobs")
-      .update({ status: "rendering" })
-      .eq("id", jobId);
+    await statusUpdate("rendering");
   }
 
   return {

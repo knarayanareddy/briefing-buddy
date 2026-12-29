@@ -14,7 +14,7 @@
 | **ElevenLabs narration** | SHA-256 text-hash cache key; Supabase Storage bucket; 15s timeout; base64 fallback | Cinematic audio briefing — hands-free consumption | Request-stitched multi-scene narration | Preloads next scene; cache hit = instant | `tts-scene` endpoint + `tts_audio_cache` table |
 | **orq routing** | `orqClient.ts` wrapper: PII masking, retry-with-stricter-prompt, null-return fallback | Observability + guardrails for all LLM calls | Unified routing layer across 4 task types | Fallback ensures demo never breaks on AI failure | Covers: realize, repair, voice_chat, deep_dive, verify |
 | **Action lifecycle** | Propose → approve → execute with idempotency_key; RLS on `actions` table | Briefing insights become executable actions | AI proposes, human approves, server executes | GitHub issue creation, Slack post | Full CRUD + status tracking |
-| **Live connectors** | RSS/GitHub/Google Calendar/Gmail/Weather/Stocks sync into `synced_items` | Real data feeds into briefing — no stale content | Polling-based with connector health tracking | Sync status badges + last_sync_at | 7 providers; hourly cron via pg_cron |
+| **Live connectors** | RSS/GitHub/Google Calendar/Gmail/Weather/Stocks sync into `synced_items` | Real data feeds into briefing — no stale content | Polling-based with connector health tracking | Sync status badges + last_sync_at | 7 providers; hourly cron via pg_cron requires the manual setup in `docs/scheduling.md` |
 
 ---
 
@@ -38,10 +38,10 @@
 | `deep_dive_runs` | `auth.uid() = user_id` (SELECT, INSERT) | User can create and read own |
 | `tts_audio_cache` | `auth.uid() = user_id` (SELECT, INSERT) | User-scoped audio cache |
 | `connector_secrets` | No anon/authenticated grants | Service-role only — secrets never reach client |
-| `cron_secrets` | `REVOKE ALL FROM anon, authenticated` | Postgres-only access for cron jobs |
+| `cron_secrets` | `REVOKE ALL FROM anon, authenticated` + RLS enabled in `20261229000000_security_followups.sql` | Postgres-only access for cron jobs |
 
 - **Idempotency**: `actions.idempotency_key` (unique) prevents duplicate execution
-- **Vault**: Connector tokens stored in `connector_secrets.encrypted_payload`; decrypted only server-side via `CONNECTOR_SECRET_KEY`
+- **Vault**: Connector tokens are stored encrypted in `connector_secrets` (`secret_ciphertext`/`secret_iv`); decrypted only server-side via `CONNECTOR_SECRET_KEY`
 - **Service-role isolation**: All Edge Functions use `SUPABASE_SERVICE_ROLE_KEY` for writes; client never gets write access to `synced_items`, `briefing_scripts`, etc.
 
 ### 2.3 orq Routing / Guardrails / Masking

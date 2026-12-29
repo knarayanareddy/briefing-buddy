@@ -1,11 +1,8 @@
 import { Outlet } from "react-router-dom";
 import AppHeader from "./AppHeader";
 import Sidebar from "./Sidebar";
-import { useDevMode } from "@/lib/devMode";
 
 export default function AppShell() {
-  const { isDevMode } = useDevMode();
-  
   return (
     <div className="flex h-screen w-full bg-[#0B0E14] text-foreground overflow-hidden">
       {/* Permanent Sidebar */}

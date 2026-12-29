@@ -1,5 +1,6 @@
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { stableSourceId } from "./stableId.ts";
+import { decryptString } from "./crypto.ts";
 
 export interface SyncedItem {
   user_id: string;
@@ -35,20 +36,25 @@ export async function getConnectorConfig(supabase: SupabaseClient, userId: strin
  * Requires the set-connector-secret logic to have been run.
  */
 export async function getConnectorSecretDecrypted(supabase: SupabaseClient, userId: string, provider: string): Promise<any> {
+  const secretKey = Deno.env.get("CONNECTOR_SECRET_KEY");
+  if (!secretKey) return null;
+
   const { data, error } = await supabase
     .from("connector_secrets")
-    .select("secret_value")
+    .select("secret_ciphertext, secret_iv")
     .eq("user_id", userId)
     .eq("provider", provider)
     .maybeSingle();
 
   if (error) throw error;
-  if (!data) return null;
+  if (!data?.secret_ciphertext || !data?.secret_iv) return null;
 
-  // Note: Decryption happens in the Edge Function context if the DB uses pgsodium,
-  // or on-the-fly if we use a master key. Based on existing code, we assume 
-  // service role access to the decrypted view or a decryption helper.
-  return data.secret_value;
+  try {
+    const plaintext = await decryptString(data.secret_ciphertext, data.secret_iv, secretKey);
+    return JSON.parse(plaintext);
+  } catch {
+    return null;
+  }
 }
 
 /**

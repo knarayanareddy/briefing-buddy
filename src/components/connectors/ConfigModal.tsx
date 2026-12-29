@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useId, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { X, Check, Globe, Shield, Zap, RefreshCw, Layers, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,9 +29,16 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
   const [isFeedModalOpen, setIsFeedModalOpen] = useState(false);
   const [config, setConfig] = useState<any>({});
   const [secret, setSecret] = useState<string>("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const fieldId = useId();
+  const headingId = `${fieldId}-title`;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previouslyFocused = useRef<HTMLElement | null>(null);
 
   const loadConfig = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const existingConfig = await getConnectorConfig(provider);
       if (existingConfig) {
@@ -46,6 +53,7 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
       setSecret(""); // Reset secret field on load (write-only)
     } catch (err) {
       console.error("Failed to load config", err);
+      setLoadError(err instanceof Error ? err.message : "Could not load connector configuration.");
     } finally {
       setIsLoading(false);
     }
@@ -53,9 +61,29 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
 
   useEffect(() => {
     if (isOpen && provider) {
-      loadConfig();
+      void loadConfig();
     }
   }, [isOpen, provider, loadConfig]);
+
+  // Dialog behavior: focus moves in on open, Escape closes, focus restores on close.
+  useEffect(() => {
+    if (!isOpen) return;
+    previouslyFocused.current = document.activeElement as HTMLElement | null;
+    setConfirmingDisconnect(false);
+    const focusTimer = window.setTimeout(() => dialogRef.current?.focus(), 0);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("keydown", handleKeyDown);
+      previouslyFocused.current?.focus?.();
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -135,9 +163,9 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
   };
 
   const handleDisconnect = async () => {
-    if (!confirm(`Are you sure you want to disconnect ${title}? This will stop all ingestions.`)) return;
     try {
       await disconnectConnector(provider);
+      setConfirmingDisconnect(false);
       toast.success(`${title} disconnected.`);
       onClose();
     } catch (err: any) {
@@ -175,9 +203,26 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
   const renderFields = () => {
     if (isLoading) {
       return (
-        <div className="h-40 flex flex-col items-center justify-center space-y-3">
-          <Loader2 className="w-6 h-6 text-[#5789FF] animate-spin" />
+        <div role="status" className="h-40 flex flex-col items-center justify-center space-y-3">
+          <Loader2 aria-hidden="true" className="w-6 h-6 text-[#5789FF] animate-spin" />
           <p className="text-[10px] font-black uppercase tracking-widest text-white/20">Retrieving Pipeline Config...</p>
+        </div>
+      );
+    }
+
+    if (loadError) {
+      return (
+        <div role="alert" className="p-6 rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-4">
+          <p className="text-sm font-bold text-rose-200">Could not load the saved configuration.</p>
+          <p className="text-xs text-rose-200/70">{loadError}</p>
+          <div className="flex gap-3">
+            <Button type="button" variant="outline" size="sm" onClick={() => void loadConfig()} className="border-rose-400/40 text-rose-100 hover:bg-rose-500/20">
+              Retry
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={onClose} className="text-white/70 hover:text-white">
+              Close
+            </Button>
+          </div>
         </div>
       );
     }
@@ -191,14 +236,16 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
                 <p className="text-sm font-bold text-white">GitHub Account Access</p>
                 <p className="text-[10px] text-white/50">Connect via OAuth for secure repo access</p>
               </div>
-              <Button onClick={handleGitHubConnect} variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider text-[#5789FF] border-[#5789FF]/30 hover:bg-[#5789FF]/10">
+              <Button type="button" onClick={handleGitHubConnect} variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider text-[#5789FF] border-[#5789FF]/30 hover:bg-[#5789FF]/10">
                 Connect GitHub
               </Button>
             </div>
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Or: Paste Personal Access Token</Label>
+              <Label htmlFor={`${fieldId}-github-pat`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Or: Paste Personal Access Token</Label>
               <Input 
+                id={`${fieldId}-github-pat`}
                 type="password"
+                autoComplete="off"
                 placeholder="ghp_****************"
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
@@ -207,8 +254,9 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
               <p className="text-[9px] text-white/30 uppercase tracking-widest">Leave blank if using OAuth above.</p>
             </div>
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Target Repositories</Label>
+              <Label htmlFor={`${fieldId}-repos`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Target Repositories</Label>
               <Input 
+                id={`${fieldId}-repos`}
                 placeholder="owner/repo, owner/another..."
                 value={config.repos || ""}
                 onChange={(e) => setConfig({ ...config, repos: e.target.value })}
@@ -247,13 +295,14 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
                  <p className="text-sm font-bold text-white">Google Account Access</p>
                  <p className="text-[10px] text-white/50">Required for Calendar & Gmail Sync</p>
               </div>
-              <Button onClick={handleGoogleConnect} variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider text-[#5789FF] border-[#5789FF]/30 hover:bg-[#5789FF]/10">
+              <Button type="button" onClick={handleGoogleConnect} variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider text-[#5789FF] border-[#5789FF]/30 hover:bg-[#5789FF]/10">
                  Grant Access
               </Button>
             </div>
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Gmail Search Query</Label>
+              <Label htmlFor={`${fieldId}-gmail-query`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Gmail Search Query</Label>
               <Input 
+                id={`${fieldId}-gmail-query`}
                 placeholder="e.g. is:unread category:primary"
                 value={config.query || ""}
                 onChange={(e) => setConfig({ ...config, query: e.target.value })}
@@ -261,8 +310,9 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
               />
             </div>
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Included Labels</Label>
+              <Label htmlFor={`${fieldId}-gmail-labels`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Included Labels</Label>
               <Input 
+                id={`${fieldId}-gmail-labels`}
                 placeholder="INBOX, IMPORTANT, WORK..."
                 value={config.labels || ""}
                 onChange={(e) => setConfig({ ...config, labels: e.target.value })}
@@ -279,14 +329,16 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
                 <p className="text-sm font-bold text-white">Slack Workspace Access</p>
                 <p className="text-[10px] text-white/50">Connect via OAuth for secure channel access</p>
               </div>
-              <Button onClick={handleSlackConnect} variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider text-[#5789FF] border-[#5789FF]/30 hover:bg-[#5789FF]/10">
+              <Button type="button" onClick={handleSlackConnect} variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider text-[#5789FF] border-[#5789FF]/30 hover:bg-[#5789FF]/10">
                 Connect Slack
               </Button>
             </div>
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Or: Paste Bot Token Manually</Label>
+              <Label htmlFor={`${fieldId}-slack-token`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Or: Paste Bot Token Manually</Label>
               <Input 
+                id={`${fieldId}-slack-token`}
                 type="password"
+                autoComplete="off"
                 placeholder="xoxb-****************"
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
@@ -295,8 +347,9 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
               <p className="text-[9px] text-white/30 uppercase tracking-widest">Leave blank if using OAuth above.</p>
             </div>
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Monitored Channels</Label>
+              <Label htmlFor={`${fieldId}-slack-channels`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Monitored Channels</Label>
               <Input 
+                id={`${fieldId}-slack-channels`}
                 placeholder="#general, #dev-alerts..."
                 value={config.channels || ""}
                 onChange={(e) => setConfig({ ...config, channels: e.target.value })}
@@ -338,8 +391,8 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
                 <p className="text-sm font-bold text-white">{currentFeeds.length} Active Target(s)</p>
               </div>
               <div className="flex gap-2">
-                <Button onClick={seedDefaultFeeds} variant="outline" size="sm" className="h-8 text-[10px] font-bold text-emerald-400 border-emerald-400/20 hover:bg-emerald-400/10">Seed Defaults</Button>
-                <Button onClick={() => setIsFeedModalOpen(true)} variant="outline" size="sm" className="h-8 text-[10px] font-bold text-[#5789FF] border-[#5789FF]/30 hover:bg-[#5789FF]/10">Manage Feeds</Button>
+                <Button type="button" onClick={seedDefaultFeeds} variant="outline" size="sm" className="h-8 text-[10px] font-bold text-emerald-400 border-emerald-400/20 hover:bg-emerald-400/10">Seed Defaults</Button>
+                <Button type="button" onClick={() => setIsFeedModalOpen(true)} variant="outline" size="sm" className="h-8 text-[10px] font-bold text-[#5789FF] border-[#5789FF]/30 hover:bg-[#5789FF]/10">Manage Feeds</Button>
               </div>
             </div>
             
@@ -357,8 +410,9 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
         return (
           <div className="space-y-6">
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">City, State or Country</Label>
+              <Label htmlFor={`${fieldId}-weather-location`} className="text-[10px] font-black uppercase tracking-widest text-white/40">City, State or Country</Label>
               <Input 
+                id={`${fieldId}-weather-location`}
                 placeholder="e.g. San Francisco, CA"
                 value={config.location || ""}
                 onChange={(e) => setConfig({ ...config, location: e.target.value })}
@@ -379,8 +433,9 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
         return (
           <div className="space-y-6">
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Stock Tickers</Label>
+              <Label htmlFor={`${fieldId}-stock-tickers`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Stock Tickers</Label>
               <Input 
+                id={`${fieldId}-stock-tickers`}
                 placeholder="e.g. AAPL, GOOGL, MSFT, TSLA"
                 value={config.tickers || ""}
                 onChange={(e) => setConfig({ ...config, tickers: e.target.value })}
@@ -394,9 +449,11 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
         return (
           <div className="space-y-6">
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Notion API Token</Label>
+              <Label htmlFor={`${fieldId}-notion-token`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Notion API Token</Label>
               <Input 
+                id={`${fieldId}-notion-token`}
                 type="password"
+                autoComplete="off"
                 placeholder="ntn_****************"
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
@@ -405,8 +462,9 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
               <p className="text-[9px] text-white/30 uppercase tracking-widest">Leave blank to keep existing. Create at notion.so/my-integrations.</p>
             </div>
             <div className="space-y-3">
-              <Label className="text-[10px] font-black uppercase tracking-widest text-white/40">Database / Page IDs to Monitor</Label>
+              <Label htmlFor={`${fieldId}-notion-pages`} className="text-[10px] font-black uppercase tracking-widest text-white/40">Database / Page IDs to Monitor</Label>
               <Input 
+                id={`${fieldId}-notion-pages`}
                 placeholder="e.g. abc123, def456..."
                 value={config.page_ids || ""}
                 onChange={(e) => setConfig({ ...config, page_ids: e.target.value })}
@@ -423,31 +481,56 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 animate-in fade-in duration-300">
-      <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={onClose} />
+      <div aria-hidden="true" className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={onClose} />
       
-      <div className="sa-card w-full max-w-xl p-0 relative animate-in zoom-in-95 duration-500 overflow-hidden shadow-[0_0_100px_rgba(87,137,255,0.1)]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        tabIndex={-1}
+        className="sa-card w-full max-w-xl p-0 relative animate-in zoom-in-95 duration-500 overflow-hidden shadow-[0_0_100px_rgba(87,137,255,0.1)] focus:outline-none"
+      >
         <div className="p-10 space-y-8">
           <div className="flex items-center justify-between">
             <div className="space-y-1">
-              <h2 className="text-3xl font-extrabold tracking-tight text-white">{title}</h2>
+              <h2 id={headingId} className="text-3xl font-extrabold tracking-tight text-white">{title}</h2>
               <div className="flex items-center gap-2">
-                <Globe className="w-3 h-3 text-emerald-400" />
+                <Globe aria-hidden="true" className="w-3 h-3 text-emerald-400" />
                 <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Endpoint Operational</span>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <button 
-                onClick={handleDisconnect}
+                type="button"
+                onClick={() => setConfirmingDisconnect(true)}
+                aria-label={`Disconnect ${title}`}
                 className="w-10 h-10 rounded-xl bg-rose-500/5 hover:bg-rose-500/10 flex items-center justify-center transition-colors group"
                 title="Disconnect Connector"
               >
-                <Trash2 className="w-5 h-5 text-rose-500/40 group-hover:text-rose-500" />
+                <Trash2 aria-hidden="true" className="w-5 h-5 text-rose-500/40 group-hover:text-rose-500" />
               </button>
-              <button onClick={onClose} className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors">
-                <X className="w-5 h-5 text-white/40" />
+              <button type="button" onClick={onClose} aria-label="Close configuration dialog" className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors">
+                <X aria-hidden="true" className="w-5 h-5 text-white/40" />
               </button>
             </div>
           </div>
+
+          {confirmingDisconnect && (
+            <div role="alertdialog" aria-label={`Confirm disconnect ${title}`} className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-bold text-rose-100">
+                Disconnect {title}? This stops all ingestions for this connector.
+              </p>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" onClick={() => void handleDisconnect()} className="bg-rose-500 hover:bg-rose-600 text-white h-8 text-[10px] font-bold uppercase tracking-widest">
+                  Disconnect
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setConfirmingDisconnect(false)} className="h-8 text-[10px] font-bold uppercase tracking-widest border-white/10 bg-white/5 text-white/70 hover:bg-white/10">
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-8 min-h-[300px]">
             {renderFields()}
@@ -467,6 +550,7 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
               </div>
               <div className="flex items-center gap-2">
                 <Button 
+                  type="button"
                   variant="ghost" 
                   size="sm" 
                   onClick={handleSyncNow}
@@ -476,6 +560,7 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
                   {isSyncing ? "Syncing..." : "Sync Now"}
                 </Button>
                 <Button 
+                  type="button"
                   variant="ghost" 
                   size="sm" 
                   onClick={handleTest}
@@ -489,8 +574,9 @@ export default function ConfigModal({ isOpen, onClose, title, provider }: any) {
           </div>
 
           <div className="flex items-center justify-end gap-4 pt-4 border-t border-white/5">
-            <button onClick={onClose} className="text-[11px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-colors">Cancel</button>
+            <button type="button" onClick={onClose} className="text-[11px] font-black uppercase tracking-widest text-white/40 hover:text-white transition-colors">Cancel</button>
             <Button 
+              type="button"
               onClick={handleSave}
               disabled={isSaving || isSyncing || isTesting}
               className="sa-button-primary h-14 px-10 rounded-xl text-[11px] font-bold uppercase tracking-widest shadow-[0_10px_30px_rgba(87,137,255,0.3)]"
@@ -511,7 +597,7 @@ function ConfigToggle({ label, description, checked, onChange }: any) {
           <p className="text-xs font-bold text-white group-hover:text-primary transition-colors">{label}</p>
           {description && <p className="text-[10px] text-muted-foreground leading-tight">{description}</p>}
        </div>
-       <Switch checked={checked} onCheckedChange={onChange} />
+       <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }

@@ -6,7 +6,7 @@ This feature completes the cycle from generating a briefing (either manually or 
 ## Implementation Details
 
 ### Database & Security
-*   **render_jobs.user_id**: The `render_jobs` table now holds strict `user_id` lineage. Backfilled properly via migration `20260322100001_render_jobs_user_id.sql`.
+*   **render_jobs.user_id**: The `render_jobs` table now holds strict `user_id` lineage. The table has a `user_id` column with owner-only RLS (see `20260322122338_*.sql` and `20260321141500_tighten_rls_policies.sql`).
 *   **Edge Function Auth Checks**: Data access across `start-render`, `job-status`, `list-history`, and `get-briefing` rigorously verifies the `auth.user_id` mapping.
 *   **Internal API Authenticity**: `start-render` and background agents securely traverse utilizing `x-user-id` authenticated against `x-internal-api-key`. No service details interact with the browser layer.
 

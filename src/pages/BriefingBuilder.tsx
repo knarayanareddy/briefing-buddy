@@ -87,19 +87,6 @@ export default function BriefingBuilder() {
     setPreviewResult(null);
   }, [selectedProfileId, enabledModuleIds]);
 
-
-  useEffect(() => {
-    checkSession();
-    const handleDevModeSync = () => loadInitialData();
-    window.addEventListener("storage_dev_mode", handleDevModeSync);
-    window.addEventListener("storage", handleDevModeSync);
-    return () => {
-      window.removeEventListener("storage_dev_mode", handleDevModeSync);
-      window.removeEventListener("storage", handleDevModeSync);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authenticated, isDevMode]);
-
   async function checkSession() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
@@ -214,6 +201,18 @@ export default function BriefingBuilder() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    checkSession();
+    const handleDevModeSync = () => loadInitialData();
+    window.addEventListener("storage_dev_mode", handleDevModeSync);
+    window.addEventListener("storage", handleDevModeSync);
+    return () => {
+      window.removeEventListener("storage_dev_mode", handleDevModeSync);
+      window.removeEventListener("storage", handleDevModeSync);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authenticated, isDevMode]);
 
   const handleProfileSelect = (id: string, profList = profiles) => {
     const p = (profList || []).find(x => x.id === id);

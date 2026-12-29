@@ -5,7 +5,7 @@ This document outlines the end-to-end acceptance tests to verify the functionali
 ## Pre-requisites
 1. Ensure your local database has been migrated. Run `supabase db push` or `supabase migration up` to ensure the `briefing_artifacts` table and `archived` boolean on `briefing_scripts` exist.
 2. Have at least one connected and synced data source (e.g., RSS, GitHub).
-3. Have a valid OpenAI API key in your `.env` or Supabase secrets (`OPENAI_API_KEY`).
+3. Have a valid `LOVABLE_API_KEY` in your Supabase secrets (the summary falls back to deterministic extraction when AI is unavailable).
 
 ## Test 1: Empty State
 1. Open the **Your Brief** tab with no generated briefings.

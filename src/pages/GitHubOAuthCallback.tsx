@@ -25,6 +25,10 @@ async function completeGitHubOAuth(code: string, state: string) {
 export default function GitHubOAuthCallback() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }, []);
   const [status, setStatus] = useState<"processing" | "success" | "error">("processing");
   const [errorMessage, setErrorMessage] = useState("");
   const [username, setUsername] = useState("");
@@ -36,7 +40,7 @@ export default function GitHubOAuthCallback() {
 
     if (error) {
       setStatus("error");
-      setErrorMessage(error === "access_denied" ? "You denied access to GitHub." : error);
+      setErrorMessage(error === "access_denied" ? "You denied access to GitHub." : "GitHub returned an error. Please try again.");
       return;
     }
 

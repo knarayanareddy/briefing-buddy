@@ -3,6 +3,7 @@ import Parser from "https://esm.sh/rss-parser@3.13.0";
 import { config, validateConfig } from "../_shared/config.ts";
 import { authorizeRequest } from "../_shared/auth.ts";
 import { assertSafeFetchUrl } from "../_shared/ssrfGuard.ts";
+import { safeFetch } from "../_shared/safeFetch.ts";
 
 validateConfig();
 const parser = new Parser();
@@ -38,7 +39,7 @@ serve(async (req: Request) => {
       });
     }
 
-    const res = await fetch(safeUrl, { headers: { "User-Agent": "Morning-Briefing-Bot/1.0" } });
+    const res = await safeFetch(safeUrl, { headers: { "User-Agent": "Morning-Briefing-Bot/1.0" } });
     if (!res.ok) throw new Error(`Feed fetch failed: ${res.status}`);
     
     const xml = await res.text();

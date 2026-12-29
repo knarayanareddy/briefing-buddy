@@ -72,8 +72,10 @@ export default function FeedManagementModal({
         <div className="space-y-6 py-4">
           <div className="grid grid-cols-12 gap-3 p-4 rounded-xl bg-muted/30 border border-border">
             <div className="col-span-5 space-y-1.5">
-              <Label className="text-[10px] font-bold text-muted-foreground uppercase ml-1">Feed URL</Label>
+              <Label htmlFor="feed-url" className="text-[10px] font-bold text-muted-foreground uppercase ml-1">Feed URL</Label>
               <Input 
+                id="feed-url"
+                type="url"
                 placeholder="https://example.com/rss" 
                 value={newUrl}
                 onChange={e => setNewUrl(e.target.value)}
@@ -81,8 +83,9 @@ export default function FeedManagementModal({
               />
             </div>
             <div className="col-span-11 md:col-span-5 space-y-1.5">
-              <Label className="text-[10px] font-bold text-muted-foreground uppercase ml-1">Display Title</Label>
+              <Label htmlFor="feed-title" className="text-[10px] font-bold text-muted-foreground uppercase ml-1">Display Title</Label>
               <Input 
+                id="feed-title"
                 placeholder="Tech News" 
                 value={newTitle}
                 onChange={e => setNewTitle(e.target.value)}
@@ -90,7 +93,7 @@ export default function FeedManagementModal({
               />
             </div>
             <div className="col-span-12 md:col-span-2 flex items-end">
-              <Button onClick={handleAdd} className="w-full h-9 gap-2">
+              <Button type="button" onClick={handleAdd} className="w-full h-9 gap-2">
                 <Plus className="w-4 h-4" />
                 Add
               </Button>
@@ -116,12 +119,14 @@ export default function FeedManagementModal({
                     </div>
                   </div>
                   <Button 
+                    type="button"
                     variant="ghost" 
                     size="icon" 
+                    aria-label={`Remove feed ${feed.title}`}
                     className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                     onClick={() => handleRemove(feed.url)}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 aria-hidden="true" className="w-4 h-4" />
                   </Button>
                 </div>
               ))
@@ -130,8 +135,8 @@ export default function FeedManagementModal({
         </div>
 
         <DialogFooter className="bg-muted/30 -mx-6 -mb-6 p-4 border-t border-border rounded-b-lg">
-          <Button variant="outline" onClick={onClose} className="border-border">Cancel</Button>
-          <Button onClick={() => onSave(currentFeeds)} disabled={isSaving} className="min-w-[100px]">
+          <Button type="button" variant="outline" onClick={onClose} className="border-border">Cancel</Button>
+          <Button type="button" onClick={() => onSave(currentFeeds)} disabled={isSaving} className="min-w-[100px]">
             {isSaving ? "Saving..." : "Save Changes"}
           </Button>
         </DialogFooter>

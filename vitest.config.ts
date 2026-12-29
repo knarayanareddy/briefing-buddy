@@ -19,7 +19,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
       // briefingSchema.ts imports zod from esm.sh (for Deno edge runtime);
       // map it to the npm zod dependency so vitest can resolve it offline.
       "https://esm.sh/zod@3.22.4": "zod",

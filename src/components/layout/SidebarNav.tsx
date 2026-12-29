@@ -22,13 +22,14 @@ export default function SidebarNav() {
         <h1 className="font-bold text-lg tracking-tight">My Morning Brief</h1>
       </div>
       
-      <nav className="flex-1 px-4 space-y-1">
+      <nav aria-label="Main navigation" className="flex-1 px-4 space-y-1">
         {NAV_ITEMS.map((item) => {
           const isActive = location.pathname === item.href;
           return (
             <Link
               key={item.href}
               to={item.href}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
                 isActive 

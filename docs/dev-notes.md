@@ -549,7 +549,7 @@ Each rule is stored in `watch_rules` as JSON:
 3. **Planning**: The planner treats `high_priority` items as "Must Include" segments (pinned to top).
 4. **Grounding**: Since filtering happens on `synced_items` (which are already grounded), the final segments remain perfectly grounded to the original sources.
 
-# UI Milestone 1 — App Shell & Routing
+# UI Milestone 1 â€” App Shell & Routing
 
 ## Overview
 Reorganize the frontend into a structured App Shell with persistent navigation and header. Shift from hardcoded colors to shadcn/Tailwind design tokens.
@@ -567,7 +567,7 @@ Reorganize the frontend into a structured App Shell with persistent navigation a
 - AppHeader: Top bar with title, profile picker, and sync button.
 
 
-# UI Milestone 2 — Today Screen Redesign
+# UI Milestone 2 â€” Today Screen Redesign
 
 ## Overview
 Modernize the player experience with a three-pane dashboard layout: Timeline, Video Stage, and Action Panel.
@@ -580,7 +580,7 @@ Modernize the player experience with a three-pane dashboard layout: Timeline, Vi
 - BriefEmptyState: Onboarding view.
 
 
-# UI Milestone 3 — Builder Redesign
+# UI Milestone 3 â€” Builder Redesign
 
 ## Overview
 Transition the Builder to a two-pane layout for streamlined profile management.
@@ -591,7 +591,7 @@ Transition the Builder to a two-pane layout for streamlined profile management.
 - PreviewPanel: High-fidelity preview of the assembled briefing plan.
 
 
-# UI Milestone 4 — Connectors & Dev Mode
+# UI Milestone 4 â€” Connectors & Dev Mode
 
 ## Overview
 Centralize connector management with health-aware cards and gate advanced tools behind a Developer Mode. 

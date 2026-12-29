@@ -23,6 +23,15 @@ function useReveal() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // Never leave content hidden: reveal immediately when the observer is
+    // unavailable or the user prefers reduced motion.
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof IntersectionObserver === "undefined" || reduceMotion) {
+      el.classList.add("revealed");
+      return;
+    }
     const io = new IntersectionObserver(
       ([e]) => {
         if (e.isIntersecting) {
@@ -38,12 +47,21 @@ function useReveal() {
   return ref;
 }
 
-function Reveal({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+function Reveal({
+  children,
+  className = "",
+  style,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
   const ref = useReveal();
   return (
     <div
       ref={ref}
-      className={`opacity-0 translate-y-5 blur-[4px] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] [&.revealed]:opacity-100 [&.revealed]:translate-y-0 [&.revealed]:blur-0 ${className}`}
+      style={style}
+      className={`opacity-0 translate-y-5 blur-[4px] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:opacity-100 motion-reduce:translate-y-0 motion-reduce:blur-0 [&.revealed]:opacity-100 [&.revealed]:translate-y-0 [&.revealed]:blur-0 ${className}`}
     >
       {children}
     </div>
@@ -173,7 +191,7 @@ export default function Index() {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {CONNECTORS.map((c, i) => (
-              <Reveal key={c.label} className={`delay-[${i * 80}ms]`}>
+              <Reveal key={c.label} style={{ transitionDelay: `${i * 80}ms` }}>
                 <div className="sa-card p-5 rounded-2xl space-y-3 hover:border-primary/20 transition-colors group">
                   <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center group-hover:bg-primary/15 transition-colors">
                     <c.icon className="w-5 h-5 text-primary" />
@@ -204,7 +222,7 @@ export default function Index() {
 
           <div className="grid md:grid-cols-3 gap-8">
             {STEPS.map((s, i) => (
-              <Reveal key={s.num} className={`delay-[${i * 100}ms]`}>
+              <Reveal key={s.num} style={{ transitionDelay: `${i * 100}ms` }}>
                 <div className="space-y-4">
                   <span className="text-5xl font-heading font-extrabold text-primary/15">{s.num}</span>
                   <h3 className="text-lg font-bold">{s.title}</h3>
@@ -235,7 +253,7 @@ export default function Index() {
               { icon: Zap, title: "AI script engine", desc: "LLM distils raw data into a polished narrative." },
               { icon: Shield, title: "Private by default", desc: "Your data stays yours — no third-party training." },
             ].map((f, i) => (
-              <Reveal key={f.title} className={`delay-[${i * 80}ms]`}>
+              <Reveal key={f.title} style={{ transitionDelay: `${i * 80}ms` }}>
                 <div className="sa-card p-6 rounded-2xl space-y-3 h-full">
                   <f.icon className="w-5 h-5 text-primary" />
                   <h3 className="text-sm font-bold">{f.title}</h3>
