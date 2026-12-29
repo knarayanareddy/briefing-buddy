@@ -1,21 +1,22 @@
 import { ExecutorInput, ExecutorResult, ExecutorContext } from "./types.ts";
+import { readSecretJson } from "../oauthSecurity.ts";
 
 /**
- * Refreshes a Google access token from the stored refresh token.
+ * Returns a valid Google access token from the encrypted secret JSON.
+ * Uses the stored access token while it is still valid, otherwise refreshes it.
  */
 async function getGoogleAccessToken(ctx: ExecutorContext, userId: string): Promise<string | null> {
-  const { data } = await ctx.supabase
-    .from("connector_secrets")
-    .select("secret_value")
-    .eq("user_id", userId)
-    .eq("provider", "google")
-    .maybeSingle();
+  const secrets = await readSecretJson(ctx.supabase, userId, "google", ctx.connectorSecretKey);
+  if (!secrets) return null;
 
-  if (!data?.secret_value) return null;
+  const accessToken = typeof secrets.access_token === "string" ? secrets.access_token : null;
+  const expiresAt = typeof secrets.expires_at === "number" ? secrets.expires_at : 0;
+  if (accessToken && expiresAt > Date.now() + 60_000) {
+    return accessToken;
+  }
 
-  const secrets = typeof data.secret_value === "string" ? JSON.parse(data.secret_value) : data.secret_value;
-  const refreshToken = secrets?.refresh_token;
-  if (!refreshToken) return null;
+  const refreshToken = typeof secrets.refresh_token === "string" ? secrets.refresh_token : null;
+  if (!refreshToken) return accessToken;
 
   const clientId = Deno.env.get("GOOGLE_CLIENT_ID");
   const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");
@@ -38,7 +39,7 @@ async function getGoogleAccessToken(ctx: ExecutorContext, userId: string): Promi
   }
 
   const tokenData = await tokenRes.json();
-  return tokenData.access_token || null;
+  return typeof tokenData.access_token === "string" ? tokenData.access_token : null;
 }
 
 /**

@@ -45,7 +45,25 @@ serve(async (req: Request) => {
       throw new Error("Missing provider or secret block entirely in payload.");
     }
 
-    const { ciphertextB64, ivB64 } = await encryptString(secret, config.CONNECTOR_SECRET_KEY);
+    // Validate provider against the supported connector allowlist.
+    const ALLOWED_PROVIDERS = new Set(["github", "slack", "google", "notion"]);
+    if (typeof provider !== "string" || !ALLOWED_PROVIDERS.has(provider)) {
+      return new Response(JSON.stringify({ error: "Unsupported connector provider." }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Bound the secret payload size and shape (string or plain JSON object).
+    const MAX_SECRET_BYTES = 8192;
+    const serializedSecret = typeof secret === "string" ? secret : JSON.stringify(secret);
+    const isPlainObject = typeof secret === "object" && !Array.isArray(secret);
+    if ((typeof secret !== "string" && !isPlainObject) || serializedSecret.length > MAX_SECRET_BYTES) {
+      return new Response(JSON.stringify({ error: "Invalid or oversized connector secret." }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { ciphertextB64, ivB64 } = await encryptString(serializedSecret, config.CONNECTOR_SECRET_KEY);
     const supabase = createClient(config.SUPABASE_URL!, config.SUPABASE_SERVICE_ROLE_KEY!);
 
     const { error: secretErr } = await supabase

@@ -1,8 +1,17 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { config, validateConfig } from "../_shared/config.ts";
+import { redactSecrets } from "../_shared/sanitize.ts";
 
 validateConfig();
+
+/** Constant-time comparison for the internal API key. */
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,7 +29,8 @@ serve(async (req: Request) => {
 
   // Auth: Internal Key (from Edge Functions or cron)
   const internalKey = req.headers.get("x-internal-api-key");
-  const isAuthed = internalKey && internalKey === config.INTERNAL_API_KEY;
+  const isAuthed = Boolean(internalKey) && Boolean(config.INTERNAL_API_KEY) &&
+    timingSafeEqual(internalKey!, config.INTERNAL_API_KEY!);
 
   if (!isAuthed) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { 
@@ -74,11 +84,11 @@ serve(async (req: Request) => {
         });
         clearTimeout(timeoutId);
 
-        const outcome = res.ok ? await res.json() : { error: (await res.text()).slice(0, 200) };
+        const outcome = res.ok ? await res.json() : { error: redactSecrets((await res.text()).slice(0, 200)) };
         results.push({ user_id: userId, outcome });
 
       } catch (e: any) {
-        results.push({ user_id: userId, error: (e.message || "timeout").slice(0, 100) });
+        results.push({ user_id: userId, error: redactSecrets((e.message || "timeout").slice(0, 100)) });
       }
     }
 
@@ -91,8 +101,8 @@ serve(async (req: Request) => {
     });
 
   } catch (e: any) {
-    console.error("scheduled-sync error:", e.message);
-    return new Response(JSON.stringify({ error: e.message }), {
+    console.error("scheduled-sync error:", redactSecrets(e.message));
+    return new Response(JSON.stringify({ error: redactSecrets(e.message).slice(0, 200) }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

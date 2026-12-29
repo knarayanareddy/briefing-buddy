@@ -5,6 +5,7 @@ import { config, validateConfig } from "../_shared/config.ts";
 import { authorizeRequest } from "../_shared/auth.ts";
 import { getConnectorSecretDecrypted } from "../_shared/connectors.ts";
 import { initOrUpsertHealthOnConnect } from "../_shared/connectorHealth.ts";
+import { safeFetch } from "../_shared/safeFetch.ts";
 
 validateConfig();
 const parser = new Parser();
@@ -33,7 +34,7 @@ serve(async (req: Request) => {
       if (feeds.length === 0) throw new Error("No feeds provided to test.");
       
       const firstFeed = feeds[0].url;
-      const res = await fetch(firstFeed, { headers: { "User-Agent": "Morning-Briefing-Bot/1.0" } });
+      const res = await safeFetch(firstFeed, { headers: { "User-Agent": "Morning-Briefing-Bot/1.0" } });
       if (!res.ok) throw new Error(`Feed fetch failed: ${res.status}`);
       
       const xml = await res.text();

@@ -86,16 +86,20 @@ export default function ShareDialog({ isOpen, onClose, scriptId, jobId }: ShareD
                 <input 
                   type="text"
                   readOnly
+                  aria-label="Share link"
                   value={shareUrl}
+                  onFocus={(e) => e.currentTarget.select()}
                   className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none"
                 />
                 <Button 
+                  type="button"
                   onClick={handleCopy} 
                   variant="outline" 
                   size="icon"
+                  aria-label={copied ? "Share link copied" : "Copy share link"}
                   className={`border border-white/10 ${copied ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50 hover:bg-emerald-500/30 hover:text-emerald-300' : 'bg-white/5 hover:bg-white/10 text-white'}`}
                 >
-                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copied ? <Check aria-hidden="true" className="w-4 h-4" /> : <Copy aria-hidden="true" className="w-4 h-4" />}
                 </Button>
               </div>
             </div>
@@ -104,7 +108,7 @@ export default function ShareDialog({ isOpen, onClose, scriptId, jobId }: ShareD
                <span className="text-amber-500 font-bold">Warning:</span> Anyone with this link can view the rendered video and transcript until it expires.
             </div>
 
-            <Button onClick={onClose} className="w-full bg-white/10 hover:bg-white/20 text-white">
+            <Button type="button" onClick={onClose} className="w-full bg-white/10 hover:bg-white/20 text-white">
               Done
             </Button>
           </div>
@@ -112,9 +116,9 @@ export default function ShareDialog({ isOpen, onClose, scriptId, jobId }: ShareD
           <div className="space-y-6 py-4">
             
             <div className="flex flex-col gap-3">
-              <Label className="text-white/80">Expiration</Label>
+              <Label htmlFor="share-expiry" className="text-white/80">Expiration</Label>
               <Select value={expiry} onValueChange={setExpiry}>
-                <SelectTrigger className="w-full bg-black/40 border-white/10 text-white">
+                <SelectTrigger id="share-expiry" aria-label="Link expiration" className="w-full bg-black/40 border-white/10 text-white">
                   <SelectValue placeholder="Select timeframe" />
                 </SelectTrigger>
                 <SelectContent className="bg-[#1A1D24] border-white/10 text-white">
@@ -127,10 +131,13 @@ export default function ShareDialog({ isOpen, onClose, scriptId, jobId }: ShareD
 
             <div className="flex items-center justify-between border border-white/5 p-4 rounded-xl bg-white/5">
               <div className="flex flex-col gap-1">
-                <Label className="text-white/90">Include Transcript</Label>
-                <span className="text-xs text-muted-foreground">Allow viewers to read the full generated dialogue</span>
+                <Label htmlFor="share-transcript" className="text-white/90">Include Transcript</Label>
+                <span id="share-transcript-help" className="text-xs text-muted-foreground">Allow viewers to read the full generated dialogue</span>
               </div>
               <Switch 
+                id="share-transcript"
+                aria-label="Include transcript"
+                aria-describedby="share-transcript-help"
                 checked={includeTranscript} 
                 onCheckedChange={setIncludeTranscript}
                 className="data-[state=checked]:bg-[#5789FF]"
@@ -138,6 +145,7 @@ export default function ShareDialog({ isOpen, onClose, scriptId, jobId }: ShareD
             </div>
 
             <Button 
+              type="button"
               onClick={handleGenerate} 
               disabled={loading}
               className="w-full sa-button-primary bg-[#5789FF] hover:bg-[#4673DF] text-white font-bold tracking-wide"

@@ -35,6 +35,8 @@ interface SegmentTimelineProps {
   onSelect: (index: number) => void;
 }
 
+const FEED_ID = Math.random().toString(36).substring(7).toUpperCase();
+
 const TYPE_MAP: Record<string, { icon: any, label: string }> = {
   opening: { icon: Sunrise, label: "Opening" },
   security: { icon: Shield, label: "Security Alert" },
@@ -61,7 +63,7 @@ export default function SegmentTimeline({ segments, currentIndex, onSelect }: Se
            <div className="px-2 py-1 rounded bg-[#5789FF]/10 border border-[#5789FF]/20 text-[#5789FF] text-[9px] font-bold uppercase tracking-widest">
               Live Feed
            </div>
-           <span className="text-[10px] text-white/20 font-mono">ID: {Math.random().toString(36).substring(7).toUpperCase()}</span>
+           <span className="text-[10px] text-white/20 font-mono">ID: {FEED_ID}</span>
         </div>
       </div>
 

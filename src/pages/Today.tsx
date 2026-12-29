@@ -27,6 +27,9 @@ import VoiceOverlay from "@/components/today/VoiceOverlay";
 
 type AppState = "idle" | "generating" | "script_ready" | "rendering" | "ready" | "playing" | "paused";
 
+// Stable per-page-load id for the dev console footer.
+const SESSION_DISPLAY_ID = Math.random().toString(36).substring(7);
+
 export default function Today() {
   const [searchParams] = useSearchParams();
   const urlScriptId = searchParams.get("script_id");
@@ -390,7 +393,7 @@ export default function Today() {
            </div>
            <div className="flex items-center gap-4">
               <Shield className="w-3 h-3 text-emerald-500" />
-              <span className="text-[9px] font-mono text-white/10 uppercase tracking-tighter">Session_ID: {Math.random().toString(36).substring(7)}</span>
+              <span className="text-[9px] font-mono text-white/10 uppercase tracking-tighter">Session_ID: {SESSION_DISPLAY_ID}</span>
            </div>
         </div>
       )}

@@ -15,9 +15,13 @@ export default function GoogleOAuthCallback() {
   const error = searchParams.get("error");
 
   useEffect(() => {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }, []);
+
+  useEffect(() => {
     if (error) {
       setStatus("error");
-      setErrorMessage(`Google returned an error: ${error}`);
+      setErrorMessage(error === "access_denied" ? "You denied access to Google." : "Google returned an error. Please try again.");
       return;
     }
 

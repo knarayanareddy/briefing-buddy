@@ -51,18 +51,15 @@ const MetricCard = ({ title, value, unit, children, footer, className }: any) =>
 );
 
 const SourceClusterItem = ({ provider, title, subtitle, url, segmentsCount }: any) => {
-  const Icon = getProviderIcon(provider);
-  return (
-    <div 
-      onClick={() => url && window.open(url, "_blank")}
-      className={cn(
-        "flex items-center justify-between p-5 rounded-2xl bg-white/[0.02] border border-white/5 transition-all group",
-        url ? "hover:bg-white/[0.04] cursor-pointer" : ""
-      )}
-    >
+  const icon = React.createElement(getProviderIcon(provider), {
+    "aria-hidden": true,
+    className: "w-5 h-5 text-white/40 group-hover:text-white transition-colors",
+  });
+  const body = (
+    <>
       <div className="flex items-center gap-4">
         <div className="w-11 h-11 rounded-xl bg-white/5 flex items-center justify-center border border-white/10">
-          <Icon className="w-5 h-5 text-white/40 group-hover:text-white transition-colors" />
+          {icon}
         </div>
         <div className="flex flex-col">
           <span className="text-sm font-bold text-white/90 leading-tight line-clamp-1">{title}</span>
@@ -75,10 +72,24 @@ const SourceClusterItem = ({ provider, title, subtitle, url, segmentsCount }: an
             {segmentsCount} Ref
           </div>
         )}
-        {url && <ChevronDown className="w-4 h-4 text-white/0 group-hover:text-white/20 -rotate-90 transition-all" />}
+        {url && <ChevronDown aria-hidden="true" className="w-4 h-4 text-white/0 group-hover:text-white/20 -rotate-90 transition-all" />}
       </div>
-    </div>
+    </>
   );
+  const baseClasses = "flex items-center justify-between p-5 rounded-2xl bg-white/[0.02] border border-white/5 transition-all group";
+  if (url) {
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn(baseClasses, "hover:bg-white/[0.04] cursor-pointer")}
+      >
+        {body}
+      </a>
+    );
+  }
+  return <div className={baseClasses}>{body}</div>;
 };
 
 export default function YourBrief() {
@@ -104,6 +115,19 @@ export default function YourBrief() {
   const [sourcesData, setSourcesData] = useState<any>({ sources: [], missing_source_ids: [] });
 
   const selectedBrief = historyItems.find(h => h.id === selectedScriptId) || null;
+
+  const handleScriptSelect = (id: string | null) => {
+    setSelectedScriptId(id);
+    if (id) {
+      localStorage.setItem("selected_briefing_script_id", id);
+      // clean url
+      if (searchParams.has("script_id")) {
+         navigate('/brief', { replace: true });
+      }
+    } else {
+      localStorage.removeItem("selected_briefing_script_id");
+    }
+  };
 
   // 1. Fetch History List
   const fetchHistory = async () => {
@@ -179,19 +203,6 @@ export default function YourBrief() {
     return () => { isMounted = false; };
   }, [selectedScriptId, toast]);
 
-  const handleScriptSelect = (id: string | null) => {
-    setSelectedScriptId(id);
-    if (id) {
-      localStorage.setItem("selected_briefing_script_id", id);
-      // clean url
-      if (searchParams.has("script_id")) {
-         navigate('/brief', { replace: true });
-      }
-    } else {
-      localStorage.removeItem("selected_briefing_script_id");
-    }
-  };
-
   const selectLatestNonArchived = () => {
     const latest = historyItems.find(i => !i.archived);
     if (latest) handleScriptSelect(latest.id);
@@ -225,7 +236,7 @@ export default function YourBrief() {
     }
   };
 
-  const handleDistribute = () => {
+  const handleDistribute = async () => {
     if (!selectedBrief) return;
     const sp = new URLSearchParams();
     sp.set("script_id", selectedBrief.id);
@@ -233,21 +244,44 @@ export default function YourBrief() {
     
     // Copy the replay deep link
     const url = `${window.location.origin}/today?${sp.toString()}`;
-    navigator.clipboard.writeText(url);
-    toast({ 
-      title: "Link Copied", 
-      description: "Replay link has been copied successfully.",
-      duration: 4000
-    });
+    try {
+      await navigator.clipboard.writeText(url);
+      toast({ 
+        title: "Link Copied", 
+        description: "Replay link has been copied successfully.",
+        duration: 4000
+      });
+    } catch (err: any) {
+      toast({
+        title: "Could not copy link",
+        description: err?.message ?? "Clipboard is not available in this browser.",
+        variant: "destructive",
+      });
+    }
   };
 
   const togglePlay = () => {
-    if (videoRef.current) {
-      if (isPlaying) videoRef.current.pause();
-      else videoRef.current.play();
-      setIsPlaying(!isPlaying);
+    const video = videoRef.current;
+    if (!video) return;
+    if (isPlaying) {
+      video.pause();
+      setIsPlaying(false);
+    } else {
+      void video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
     }
-    handleAction();
+  };
+
+  const handleCopyTranscript = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(scriptJson ?? {}, null, 2));
+      toast({ title: "Transcript Copied", description: "Briefing payload copied to clipboard." });
+    } catch (err: any) {
+      toast({
+        title: "Could not copy transcript",
+        description: err?.message ?? "Clipboard is not available in this browser.",
+        variant: "destructive",
+      });
+    }
   };
 
   if (loadingHistory && historyItems.length === 0) {
@@ -345,8 +379,8 @@ export default function YourBrief() {
              </Select>
            </div>
            
-           <Button variant="ghost" size="icon" className="h-10 w-10 text-white/40 hover:text-white" onClick={fetchHistory}>
-             <RefreshCw className={cn("w-4 h-4", loadingHistory && "animate-spin")} />
+           <Button type="button" variant="ghost" size="icon" aria-label="Refresh briefing history" className="h-10 w-10 text-white/40 hover:text-white" onClick={fetchHistory}>
+             <RefreshCw aria-hidden="true" className={cn("w-4 h-4", loadingHistory && "animate-spin")} />
            </Button>
 
            <Button variant="outline" size="sm" onClick={selectLatestNonArchived} className="h-10 bg-white/5 hover:bg-white/10 border-white/10 text-xs font-bold px-4">
@@ -463,10 +497,13 @@ export default function YourBrief() {
 
               {/* Navigation Tabs */}
               <div className="flex flex-col gap-10 pb-20">
-                <div className="flex items-center gap-12 border-b border-white/5 sticky top-0 bg-[#0B0E14] z-10 pt-2">
+                <div role="tablist" aria-label="Briefing sections" className="flex items-center gap-12 border-b border-white/5 sticky top-0 bg-[#0B0E14] z-10 pt-2">
                   {["SUMMARY", "KEY INSIGHTS", "GROUNDING SOURCES", "TRANSCRIPT"].map((tab) => (
                     <button
                       key={tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === tab}
                       onClick={() => setActiveTab(tab)}
                       className={cn(
                         "pb-5 text-[12px] font-black uppercase tracking-[0.2em] transition-all relative",
@@ -564,7 +601,11 @@ export default function YourBrief() {
                                      {React.createElement(getProviderIcon(src.provider), { className: "w-4 h-4 text-white/40" })}
                                   </div>
                                   <div>
-                                     <h4 className="font-bold text-white text-sm hover:underline cursor-pointer" onClick={() => src.url && window.open(src.url, '_blank')}>{src.title}</h4>
+                                     {src.url ? (
+                                       <a href={src.url} target="_blank" rel="noopener noreferrer" className="font-bold text-white text-sm hover:underline">{src.title}</a>
+                                     ) : (
+                                       <h4 className="font-bold text-white text-sm">{src.title}</h4>
+                                     )}
                                      <p className="text-xs text-white/40">{format(new Date(src.occurred_at), "MMM d, h:mm a")} • {src.provider.toUpperCase()}</p>
                                   </div>
                                 </div>
@@ -621,8 +662,8 @@ export default function YourBrief() {
                              </div>
                            </div>
                          ))}
-                         <Button variant="outline" className="w-full h-14 border-dashed border-white/20 text-white/50 bg-transparent hover:bg-white/5 hover:text-white rounded-xl uppercase tracking-widest font-black text-xs gap-2">
-                           <Copy className="w-4 h-4" /> Copy Transcript Payload
+                         <Button type="button" onClick={handleCopyTranscript} variant="outline" className="w-full h-14 border-dashed border-white/20 text-white/50 bg-transparent hover:bg-white/5 hover:text-white rounded-xl uppercase tracking-widest font-black text-xs gap-2">
+                           <Copy aria-hidden="true" className="w-4 h-4" /> Copy Transcript Payload
                          </Button>
                        </div>
                      )}

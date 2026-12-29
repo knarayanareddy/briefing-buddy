@@ -3,7 +3,7 @@ import Parser from "https://esm.sh/rss-parser@3.13.0";
 import { stableSourceId } from "../stableId.ts";
 import { sanitizeDeep } from "../sanitize.ts";
 import { recordSyncAttemptStart, recordSyncSuccess, recordSyncFailure } from "../connectorHealth.ts";
-import { assertSafeFetchUrl } from "../ssrfGuard.ts";
+import { safeFetch } from "../safeFetch.ts";
 
 const parser = new Parser();
 
@@ -62,9 +62,10 @@ export async function syncRssForUser(
       if (state?.last_modified) headers["If-Modified-Since"] = state.last_modified;
 
       try {
-        // SSRF guard: user-configured feed URLs must not reach private hosts.
+        // SSRF guard: user-configured feed URLs must not reach private hosts,
+        // including via redirects (safeFetch validates every redirect hop).
         // Throws into the per-feed catch below → recorded as a failed attempt.
-        const response = await fetch(assertSafeFetchUrl(feedUrl), { headers });
+        const response = await safeFetch(feedUrl, { headers });
         
         // Handle Not Modified
         if (response.status === 304) {

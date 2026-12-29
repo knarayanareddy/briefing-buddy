@@ -40,6 +40,13 @@ async function getHeaders() {
   return buildEdgeHeaders();
 }
 
+function VerdictIcon({ verdict }: { verdict?: string }) {
+  if (verdict === "verified") return <CheckCircle2 className="w-5 h-5 text-emerald-400" />;
+  if (verdict === "partially_verified") return <AlertTriangle className="w-5 h-5 text-amber-400" />;
+  if (verdict === "unverified") return <XCircle className="w-5 h-5 text-rose-400" />;
+  return null;
+}
+
 export default function DeepDivePanel({ evidenceSourceIds, scriptId, segmentId, onClose }: DeepDivePanelProps) {
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -96,13 +103,6 @@ export default function DeepDivePanel({ evidenceSourceIds, scriptId, segmentId, 
     if (v === "partially_verified") return "text-amber-400";
     if (v === "unverified") return "text-rose-400";
     return "text-white/40";
-  };
-
-  const VerdictIcon = ({ verdict }: { verdict?: string }) => {
-    if (verdict === "verified") return <CheckCircle2 className="w-5 h-5 text-emerald-400" />;
-    if (verdict === "partially_verified") return <AlertTriangle className="w-5 h-5 text-amber-400" />;
-    if (verdict === "unverified") return <XCircle className="w-5 h-5 text-rose-400" />;
-    return null;
   };
 
   return (

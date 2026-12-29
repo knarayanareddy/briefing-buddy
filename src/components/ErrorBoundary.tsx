@@ -53,12 +53,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           </div>
           <div className="flex gap-3">
             <button
+              type="button"
               onClick={this.handleReset}
               className="px-5 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs uppercase tracking-widest font-bold transition-all"
             >
               Try Again
             </button>
             <button
+              type="button"
               onClick={this.handleReload}
               className="px-5 py-3 bg-[#5789FF]/10 hover:bg-[#5789FF]/20 border border-[#5789FF]/30 rounded-xl text-xs uppercase tracking-widest font-bold text-[#5789FF] transition-all flex items-center gap-2"
             >

@@ -45,7 +45,17 @@ const RequireAuth = ({ children }: { children: React.ReactNode }) => {
     return () => subscription.unsubscribe();
   }, []);
 
-  if (loading) return null;
+  if (loading) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-screen items-center justify-center bg-[#0B0E14] text-xs font-bold uppercase tracking-widest text-white/50"
+      >
+        Loading…
+      </div>
+    );
+  }
   if (!session && !isDevMode) return <Navigate to="/auth" replace />;
   
   return <>{children}</>;

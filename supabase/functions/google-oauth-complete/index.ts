@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { config, validateConfig } from "../_shared/config.ts";
 import { authorizeRequest } from "../_shared/auth.ts";
-import { initOrUpsertHealthOnConnect } from "../_shared/connectorHealth.ts";
+import { completeGoogleOAuthFlow } from "../_shared/oauthSecurity.ts";
 
 validateConfig();
 
@@ -12,6 +12,13 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
 };
 
+function errorResponse(code: string, status: number): Response {
+  return new Response(JSON.stringify({ ok: false, error: code }), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -19,45 +26,31 @@ serve(async (req: Request) => {
   if (!auth.ok) {
     return new Response(JSON.stringify(auth.body), { status: auth.status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
+  if (!auth.user_id) return errorResponse("unauthorized", 401);
 
-  const userId = auth.user_id!;
-  const supabase = createClient(config.SUPABASE_URL!, config.SUPABASE_SERVICE_ROLE_KEY!);
-  
   try {
-    const { code, state } = await req.json();
-    if (!code) throw new Error("Missing OAuth code");
-
-    // In a real implementation:
-    // 1. Exchange code for access_token/refresh_token via Google API
-    // 2. Store tokens in connector_secrets (provider='google')
-    // 3. Mark connector as connected.
-
-    console.log(`OAuth code received for user ${userId}: ${code.substring(0, 5)}...`);
-
-    // For now, we simulate success if configured or report 'not_configured'
-    const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID");
-    if (!GOOGLE_CLIENT_ID) {
-       return new Response(JSON.stringify({ 
-         ok: false, 
-         error: "not_configured",
-         message: "Google OAuth client not configured on server." 
-       }), {
-         status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" }
-       });
+    const { code, state } = await req.json().catch(() => ({}));
+    if (typeof code !== "string" || typeof state !== "string" || !code || !state) {
+      return errorResponse("invalid_request", 400);
     }
 
-    await initOrUpsertHealthOnConnect(supabase, { userId, provider: 'google', connected: true, status: 'active' });
+    const clientId = Deno.env.get("GOOGLE_CLIENT_ID");
+    const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");
+    if (!clientId || !clientSecret) return errorResponse("not_configured", 503);
+    if (!config.CONNECTOR_SECRET_KEY) return errorResponse("server_not_configured", 503);
 
-    return new Response(JSON.stringify({ 
-      ok: true, 
-      message: "Google Workspace connected successfully." 
-    }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" }
-    });
+    const supabase = createClient(config.SUPABASE_URL!, config.SUPABASE_SERVICE_ROLE_KEY!);
+    await completeGoogleOAuthFlow(supabase, auth.user_id, config.CONNECTOR_SECRET_KEY, code, state);
 
-  } catch (e: any) {
-    return new Response(JSON.stringify({ ok: false, message: e.message }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" }
+    return new Response(JSON.stringify({ ok: true }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
+  } catch (e) {
+    const code = e instanceof Error ? e.message : "google_oauth_failed";
+    console.error("google-oauth-complete failed:", code);
+    if (code === "invalid_oauth_state" || code === "oauth_state_lookup_failed") return errorResponse("invalid_oauth_state", 400);
+    if (code === "google_oauth_not_configured") return errorResponse("not_configured", 503);
+    if (code === "google_token_exchange_failed") return errorResponse("google_token_exchange_failed", 502);
+    return errorResponse("google_oauth_failed", 500);
   }
 });

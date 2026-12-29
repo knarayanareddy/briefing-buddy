@@ -12,9 +12,16 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE, PUT",
 };
 
+const MAX_SEGMENTS_PER_CALL = 5;
+
 /**
  * Render-Worker Edge Function
  * Processes segments for a given render job.
+ *
+ * Authorization:
+ * - internal_key callers (cron / server-to-server) may process any job.
+ * - JWT callers may only process a job they own. The job lookup below is
+ *   scoped to auth.user_id and the render pipeline is also owner-scoped.
  */
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -31,15 +38,40 @@ serve(async (req) => {
 
   try {
     const { job_id, max_segments = 1 } = await req.json();
-    if (!job_id) throw new Error("job_id is required");
+    if (!job_id || typeof job_id !== "string") throw new Error("job_id is required");
 
     const supabase = createClient(
       config.SUPABASE_URL!,
       config.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    // Process next segments
-    const progress = await processNextSegments(supabase, job_id, config, max_segments);
+    // JWT callers must own the job. Internal server-to-server callers skip this.
+    if (auth.mode !== "internal_key") {
+      if (!auth.user_id) {
+        return new Response(JSON.stringify({ error: "unauthorized" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: jobRow, error: jobErr } = await supabase
+        .from("render_jobs")
+        .select("id, user_id")
+        .eq("id", job_id)
+        .maybeSingle();
+
+      if (jobErr) throw jobErr;
+      if (!jobRow || jobRow.user_id !== auth.user_id) {
+        return new Response(JSON.stringify({ error: "forbidden" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
+    const limit = Math.min(Math.max(Number(max_segments) || 1, 1), MAX_SEGMENTS_PER_CALL);
+
+    // Process next segments, scoped to the caller's user id when present.
+    const progress = await processNextSegments(supabase, job_id, config, limit, auth.user_id);
 
     return new Response(JSON.stringify({ ok: true, progress, job_id }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

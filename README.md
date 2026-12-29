@@ -78,7 +78,7 @@ My Morning Brief aggregates your data sources (email, calendar, GitHub, news, st
 
 1. **Sign up / Sign in** → redirected to `/today` (Today page)
 2. **Configure connectors** → `/connectors`: add RSS feeds, connect GitHub (OAuth), connect Google (OAuth), connect Slack (OAuth), set weather location, add stock tickers
-3. **Create a briefing profile** → `/your-brief`: name it, enable modules (Weather, Calendar, News, GitHub PRs, Stocks, etc.), customize settings per module
+3. **Create a briefing profile** → `/builder`: name it, enable modules (Weather, Calendar, News, GitHub PRs, Stocks, etc.), customize settings per module
 4. **Generate briefing** → `/today`: select profile → "Synthesize" → watch the AI planner + realizer produce segments (cached if data unchanged via plan-hash)
 5. **Render video** → click "Render" → Fal.ai generates avatar videos, Runware generates b-roll imagery, segments assemble into a playable briefing
 6. **Play briefing** → click Play; navigate segments with timeline; view action cards per segment
@@ -149,16 +149,20 @@ My Morning Brief aggregates your data sources (email, calendar, GitHub, news, st
 
 | Layer | Technology |
 |-------|------------|
-| **Frontend** | React 18, Vite 5, TypeScript, Tailwind CSS, shadcn/ui, Framer Motion |
-| **Backend** | Lovable Cloud (Postgres + Edge Functions + Storage + RLS) |
+| **Frontend** | React 19, Vite 8, TypeScript 6 (strict), Tailwind CSS 4, shadcn/ui |
+| **Backend** | Supabase / Lovable Cloud (Postgres + Deno 2 Edge Functions + Storage + RLS + pg_cron) |
+| **Validation** | Zod 4 |
 | **AI** | Lovable AI Gateway (Gemini 2.5 Flash / GPT-5) via `orqClient` routing |
 | **Avatar Video** | Fal.ai (talking-head generation with 30s timeout) |
 | **B-Roll Imagery** | Runware (AI image generation) |
 | **Voice Recognition** | Web Speech API (browser-native) |
 | **Narration** | ElevenLabs Turbo v2.5 with server-side caching |
 | **OAuth** | Custom GitHub, Google, Slack OAuth apps |
-| **Routing** | React Router v6 |
+| **Routing** | React Router 7 |
 | **State** | TanStack Query + React state |
+| **Quality** | ESLint 10, Vitest 5, Deno tests, GitHub Actions on Node 24 |
+
+TypeScript is pinned to 6.0.x because `typescript-eslint` 8.x does not support TypeScript 7 yet. Upgrade both together when that peer range changes.
 
 ---
 
@@ -195,7 +199,7 @@ supabase/functions/
 
 ## Environment Variables
 
-### Client-side (auto-managed)
+### Client-side (copy `.env.example` to `.env`)
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
 - `VITE_SUPABASE_PROJECT_ID`
@@ -203,16 +207,22 @@ supabase/functions/
 ### Server-side Secrets
 | Secret | Purpose |
 |--------|---------|
-| `INTERNAL_API_KEY` | Edge function auth |
-| `CONNECTOR_SECRET_KEY` | AES-GCM encryption for connector tokens |
+| `INTERNAL_API_KEY` | Edge function auth for internal/service calls |
+| `CONNECTOR_SECRET_KEY` | 32-byte base64 key for AES-GCM encryption of connector tokens |
 | `ELEVENLABS_API_KEY` | Text-to-speech narration |
 | `FAL_KEY` | Avatar video generation |
-| `OPENAI_API_KEY` | AI model access |
+| `LOVABLE_API_KEY` | AI model access through the Lovable AI Gateway |
+| `ORQ_API_KEY` | orq.ai routing (optional; falls back to direct gateway) |
+| `RUNWARE_API_KEY` | B-roll image generation |
+| `VEED_API_KEY` | Optional avatar provider |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub OAuth app |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth app |
 | `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` | Slack OAuth app |
-| `ORQ_API_KEY` | orq.ai routing (optional) |
-| `OPENCLAW_API_KEY` | OpenClaw integration (optional) |
+| `DAILY_GENERATE_LIMIT` / `DAILY_RENDER_LIMIT` | Per-user daily usage caps |
+| `AVATAR_PROVIDER` / `ENABLE_RUNWARE` / `MAX_BROLL_SEGMENTS` | Rendering pipeline flags |
+| `ALLOW_DUMMY_INTEL` | Enables the demo `seed-dummy-intel` function for JWT callers; keep unset in production |
+| `SHARE_LINK_SECRET` | Optional signing secret for share links |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_ANON_KEY` | Runtime Supabase access inside edge functions (set by the platform) |
 
 ---
 
@@ -234,19 +244,18 @@ supabase/functions/
 ## Quick Start
 
 ```bash
-# 1. Clone and install
+# 1. Clone and install (Node.js 22+, npm)
 npm install
 
-# 2. Environment is auto-configured by Lovable Cloud
-# VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY are pre-set
+# 2. Configure browser-visible Supabase values
+cp .env.example .env
+# set VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, VITE_SUPABASE_PROJECT_ID
 
-# 3. Set server-side secrets via Lovable Cloud → Secrets:
-# INTERNAL_API_KEY, ELEVENLABS_API_KEY, FAL_KEY, CONNECTOR_SECRET_KEY
-# GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET
-# GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
-# SLACK_CLIENT_ID, SLACK_CLIENT_SECRET
+# 3. Set server-side secrets in Supabase Edge Function secrets (or Lovable Cloud → Secrets):
+# INTERNAL_API_KEY, CONNECTOR_SECRET_KEY, LOVABLE_API_KEY, ELEVENLABS_API_KEY, FAL_KEY, RUNWARE_API_KEY,
+# GITHUB_CLIENT_ID/SECRET, GOOGLE_CLIENT_ID/SECRET, SLACK_CLIENT_ID/SECRET
 
-# 4. Run locally
+# 4. Apply migrations (supabase db push), then run locally
 npm run dev
 ```
 
@@ -254,18 +263,36 @@ npm run dev
 
 ## Development
 
-```bash
-npm run lint        # ESLint
-npm run typecheck   # tsc --noEmit (strict mode)
-npm test            # vitest: frontend + shared edge-function unit tests
-npm run test:deno   # Deno unit tests for edge functions (requires Deno 2.x)
-npm run build       # production build
-```
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the Vite dev server |
+| `npm run build` | Production build to `dist/` |
+| `npm run build:dev` | Development-mode build |
+| `npm run preview` | Preview the production build |
+| `npm run typecheck` | `tsc --noEmit` for app and node configs |
+| `npm run lint` | ESLint over the repo |
+| `npm test` | Vitest unit tests (frontend and shared edge-function tests) |
+| `npm run test:watch` | Vitest in watch mode |
+| `npm run test:deno` | Deno unit tests for edge functions (Deno 2.x) |
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests, and build on
-every push/PR. Deno tests run in CI with network access; `tests/milestone_*`
-are integration tests requiring live `SUPABASE_URL` +
+CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, tests and build on
+Node 24, plus a Deno lint gate and Deno unit tests on every push/PR to `main`.
+`tests/milestone_*` are integration tests requiring live `SUPABASE_URL` +
 `SUPABASE_SERVICE_ROLE_KEY` and are not part of the default runs.
+
+---
+
+## Security notes for this revision
+
+- OAuth callbacks verify state (constant-time compare, 10 minute TTL) and check every database write; Google tokens are stored encrypted in `connector_secrets`, never in `connector_configs`.
+- `render-worker` accepts only the job owner or an internal-key caller; `seed-dummy-intel` requires an internal key or `ALLOW_DUMMY_INTEL=true`.
+- Outbound RSS/connector fetches validate every URL and redirect hop against the SSRF guard.
+- Migration `supabase/migrations/20261229000000_security_followups.sql` pins `search_path` and revokes public execute on `acquire_job_lock`, and enables RLS on `cron_secrets`. It has not been executed against a local database in this repo's checks.
+- The 2026-11-03 production-readiness review and remediation plan live on the remote branch `docs/production-readiness-review-20261103` under `docs/production-readiness/2026-11-03/` and are not merged into `main`.
+
+## License
+
+No `LICENSE` file is included. All rights are reserved by the repository owner unless a license is added.
 
 ---
 

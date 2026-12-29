@@ -2,25 +2,25 @@ import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { stableSourceId } from "../stableId.ts";
 import { sanitizeDeep } from "../sanitize.ts";
 import { recordSyncAttemptStart, recordSyncSuccess, recordSyncFailure } from "../connectorHealth.ts";
+import { readSecretJson } from "../oauthSecurity.ts";
 
 /**
  * Refreshes a Google access token from connector_secrets.
  */
 async function getGoogleAccessToken(supabase: SupabaseClient, userId: string): Promise<string | null> {
-  const { data } = await supabase
-    .from("connector_secrets")
-    .select("secret_value")
-    .eq("user_id", userId)
-    .eq("provider", "google")
-    .maybeSingle();
+  const secretKey = Deno.env.get("CONNECTOR_SECRET_KEY");
+  if (!secretKey) return null;
 
-  if (!data?.secret_value) return null;
+  const secrets = await readSecretJson(supabase, userId, "google", secretKey);
+  if (!secrets) return null;
 
-  const secrets = typeof data.secret_value === "string"
-    ? JSON.parse(data.secret_value)
-    : data.secret_value;
-  const refreshToken = secrets?.refresh_token;
-  if (!refreshToken) return null;
+  const expiresAt = typeof secrets.expires_at === "number" ? secrets.expires_at : 0;
+  if (typeof secrets.access_token === "string" && expiresAt > Date.now() + 60_000) {
+    return secrets.access_token;
+  }
+
+  const refreshToken = secrets.refresh_token;
+  if (typeof refreshToken !== "string") return null;
 
   const clientId = Deno.env.get("GOOGLE_CLIENT_ID");
   const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");

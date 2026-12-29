@@ -1,8 +1,17 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { config, validateConfig } from "../_shared/config.ts";
+import { redactSecrets } from "../_shared/sanitize.ts";
 
 validateConfig();
+
+/** Constant-time comparison for the internal API key. */
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -99,7 +108,7 @@ serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   const internalKey = req.headers.get("x-internal-api-key");
-  if (!internalKey || internalKey !== config.INTERNAL_API_KEY) {
+  if (!internalKey || !config.INTERNAL_API_KEY || !timingSafeEqual(internalKey, config.INTERNAL_API_KEY)) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { 
       status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } 
     });
@@ -230,12 +239,13 @@ serve(async (req: Request) => {
         results.push({ profile_id: profile.id, status: "success", script_id: outcome.script_id });
 
       } catch (e: any) {
+        const safeMessage = redactSecrets(e.message || "Generation failed").slice(0, 200);
         await supabase.from("briefing_runs").update({ 
           status: "failed", 
           completed_at: new Date().toISOString(),
-          error: e.message
+          error: safeMessage
         }).eq("id", run.id);
-        results.push({ profile_id: profile.id, status: "failed", error: e.message });
+        results.push({ profile_id: profile.id, status: "failed", error: safeMessage });
       }
     }
 
@@ -243,7 +253,7 @@ serve(async (req: Request) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" }
     });
   } catch (e: any) {
-    console.error("scheduled-briefings error:", e.message);
-    return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    console.error("scheduled-briefings error:", redactSecrets(e.message));
+    return new Response(JSON.stringify({ error: redactSecrets(e.message).slice(0, 200) }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 });

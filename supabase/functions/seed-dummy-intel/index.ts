@@ -20,7 +20,22 @@ serve(async (req: Request) => {
     return new Response(JSON.stringify(auth.body), { status: auth.status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
-  const userId = auth.user_id!;
+  // Demo data seeding is disabled by default. It is only allowed for
+  // server-to-server callers (internal key) or when ALLOW_DUMMY_INTEL=true
+  // is explicitly set in a non-production environment.
+  const allowDummyIntel = Deno.env.get("ALLOW_DUMMY_INTEL") === "true";
+  if (auth.mode !== "internal_key" && !allowDummyIntel) {
+    return new Response(JSON.stringify({ error: "dummy intel seeding is disabled" }), {
+      status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  if (!auth.user_id) {
+    return new Response(JSON.stringify({ error: "user context required" }), {
+      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  const userId = auth.user_id;
   const supabase = createClient(config.SUPABASE_URL!, config.SUPABASE_SERVICE_ROLE_KEY!);
   const { include = {}, mark_connected = true } = await req.json();
 
@@ -68,10 +83,12 @@ serve(async (req: Request) => {
       if (error) throw error;
     }
 
+    // Never mark a connector as connected here: seeded dummy items are not a
+    // real credential. Record the row as not connected so the UI tells the truth.
     if (mark_connected) {
       for (const provider of ['rss', 'github', 'slack', 'google', 'notion', 'weather']) {
         if (include[provider]) {
-          await initOrUpsertHealthOnConnect(supabase, { userId, provider, connected: true, status: 'active' });
+          await initOrUpsertHealthOnConnect(supabase, { userId, provider, connected: false, status: 'missing' });
         }
       }
     }

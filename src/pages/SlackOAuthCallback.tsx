@@ -25,6 +25,10 @@ async function completeSlackOAuth(code: string, state: string) {
 export default function SlackOAuthCallback() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }, []);
   const [status, setStatus] = useState<"processing" | "success" | "error">("processing");
   const [errorMessage, setErrorMessage] = useState("");
   const [teamName, setTeamName] = useState("");
@@ -36,7 +40,7 @@ export default function SlackOAuthCallback() {
 
     if (error) {
       setStatus("error");
-      setErrorMessage(error === "access_denied" ? "You denied access to Slack." : error);
+      setErrorMessage(error === "access_denied" ? "You denied access to Slack." : "Slack returned an error. Please try again.");
       return;
     }
 
